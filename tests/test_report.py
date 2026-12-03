@@ -4,6 +4,7 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import replace
 import datetime as dt
+from html import escape
 import math
 import re
 
@@ -466,6 +467,52 @@ class TestStationCard:
         assert gated
         for st in gated:
             assert has(full_html, st.gate.strftime("%a %H:%M")), st.name
+
+
+#: Markup, an attribute quote, an ampersand and a script close in one name.
+#: Station names come from GPX waypoints downloaded from race websites, so
+#: the report has to treat every name it is handed as text.
+HOSTILE = '<i id=pwn>"&</script>'
+
+
+@pytest.fixture(scope="module")
+def hostile_html(alpine_route, alpine_plan, alpine_climbs, alpine_fields,
+                 alpine_dark, alpine_stations, alpine_products, alpine_gear):
+    """The full report with the hostile name on every station, every product
+    and one optional pack item, so the gear checkbox carries it too."""
+    from legwork_ultra.aidstations import FOOD, derive_legs
+    from legwork_ultra.cli import NO_HANDOVER
+    from legwork_ultra.gear import GearItem, GearList
+    from legwork_ultra.grid import solve_grid
+    from legwork_ultra.nutrition import FuelTargets, build_fuel_plan
+
+    stations = [replace(st, name=st.name + HOSTILE) for st in alpine_stations]
+    products = [replace(p, name=p.name + HOSTILE) for p in alpine_products]
+    gear = GearList(alpine_gear.items + (GearItem(HOSTILE, 100.0, "pack", False),))
+    legs = derive_legs(alpine_route, stations, FOOD, plan=alpine_plan,
+                       dark=alpine_dark)
+    carry = derive_legs(alpine_route, stations, NO_HANDOVER, plan=alpine_plan,
+                        dark=alpine_dark)
+    fuel = build_fuel_plan(legs, products, carry_legs=carry, dark=alpine_dark)
+    grid = solve_grid(legs, products, FuelTargets(), dark=alpine_dark)
+    return build_html(alpine_route, alpine_plan, alpine_climbs, alpine_fields,
+                      alpine_dark, stations=stations, fuel=fuel, gear=gear,
+                      grid=grid)
+
+
+class TestNamesAreText:
+    def test_no_name_becomes_markup_in_the_page(self, hostile_html):
+        outside = re.sub(r"<script>.*?</script>", "", hostile_html, flags=re.S)
+        assert "<i id=pwn>" not in outside
+        assert "&lt;i id=pwn&gt;" in outside
+
+    def test_no_name_closes_a_script_early(self, hostile_html, full_html):
+        assert hostile_html.count("</script>") == full_html.count("</script>")
+
+    def test_a_quote_in_a_gear_name_stays_inside_its_attribute(
+        self, hostile_html
+    ):
+        assert 'value="{}"'.format(escape(HOSTILE)) in hostile_html
 
 
 class TestLegTable:

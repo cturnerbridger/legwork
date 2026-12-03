@@ -283,7 +283,7 @@ def _product_table_html(products: list[Product]) -> str:
             "<td class=n>{:.0f}</td><td class=n>{:.0f} g</td>"
             "<td class=n>{:.2f}</td><td class=n>{:,.0f} mg</td>"
             "<td class=n>{:.2f} g</td><td class=n>{}</td></tr>".format(
-                p.name, p.category.replace("_", " "), p.unit_g, p.kcal,
+                escape(p.name), p.category.replace("_", " "), p.unit_g, p.kcal,
                 p.carbs_g, p.carb_density, p.sodium_mg, p.salt_g,
                 "{:.0f} mg".format(p.caffeine_mg) if p.has_caffeine
                 else "&mdash;",
@@ -308,7 +308,7 @@ def _station_table_html(stations: list[Station]) -> str:
             "<tr><td class=mono>{:.1f}</td><td>{}</td>"
             "<td class=n>{:,.0f} m</td><td>{}</td><td>{}</td>"
             "<td>{}</td></tr>".format(
-                st.km, st.name, st.ele,
+                st.km, escape(st.name), st.ele,
                 st.eta.strftime("%a %H:%M") if st.eta else "&mdash;",
                 st.gate.strftime("%a %H:%M") if st.gate else "&mdash;",
                 caps or "&mdash;",
@@ -332,7 +332,7 @@ def _leg_table_html(legs: list[Leg]) -> str:
             "<td class=n>{}</td><td class=n>{:,.0f} m</td>"
             "<td class=n>{:,.0f} m</td><td>{}</td>"
             "<td class=n>{:.0f}%</td></tr>".format(
-                leg.index, leg.start_name, leg.end_name,
+                leg.index, escape(leg.start_name), escape(leg.end_name),
                 leg.start_km, leg.end_km, leg.distance_km,
                 _hms(leg.end_seconds - leg.start_seconds),
                 leg.ascent, leg.descent, leg.terrain,
@@ -360,7 +360,7 @@ def _leg_table_html(legs: list[Leg]) -> str:
 
 def _allocation(items: list[tuple[Product, int]]) -> str:
     return ", ".join(
-        "{} &times; {}".format(n, product.name) for product, n in items
+        "{} &times; {}".format(n, escape(product.name)) for product, n in items
     ) or "&mdash;"
 
 
@@ -456,7 +456,7 @@ def _fuel_table_html(fuel: FuelPlan, live: bool = False) -> str:
               "<small class=at>at {}</small>".format(escape(lf.leg.start_name)))
         mix_text = str(mix)
         marks = _leg_marks(lf)
-        to = lf.leg.end_name
+        to = escape(lf.leg.end_name)
         if live:
             if credit is not None:
                 credit_text = _stepper(
@@ -498,7 +498,7 @@ def _fuel_table_html(fuel: FuelPlan, live: bool = False) -> str:
                          "Leg {} drink mix".format(idx)))
             nudges = "".join(
                 "<span>{} {}</span>".format(
-                    p.name,
+                    escape(p.name),
                     _stepper("nudge", idx, str(lf.counts[k]),
                              "Leg {} {}".format(idx, p.name), k),
                 )
@@ -552,7 +552,7 @@ def _carry_table_html(fuel: FuelPlan) -> str:
             "<td class=mono>{:.1f} - {:.1f}</td><td class=n>{}</td>"
             "<td class=n>{}</td><td class=n>{:.0f} g</td>"
             "<td class=n>{:,.0f} g</td><td>{}</td></tr>".format(
-                i, load.leg.start_name, load.leg.start_km, load.leg.end_km,
+                i, escape(load.leg.start_name), load.leg.start_km, load.leg.end_km,
                 covered, load.units, load.carbs, load.weight_g,
                 _allocation(load.items),
             )
@@ -589,7 +589,7 @@ def _start_line_table_html(fuel: FuelPlan) -> str:
             "<tr><td class=hr>{}</td><td>{}</td><td class=n>{}</td>"
             "<td class=n>{:.0f} g</td><td class=n>{:,.0f} g</td>"
             "<td class=n>{:,.0f}</td></tr>".format(
-                product.name, product.category.replace("_", " "), n,
+                escape(product.name), product.category.replace("_", " "), n,
                 product.carbs_g * n, product.unit_g * n, product.kcal * n,
             )
         )
@@ -664,12 +664,12 @@ def _gear_table_html(gear: GearList, live: bool = False) -> str:
             if live and not item.mandatory and item.carried == PACK:
                 arguable = (
                     '<label><input type=checkbox class=gearbox value="{}"> '
-                    "leave it behind</label>".format(item.name)
+                    "leave it behind</label>".format(escape(item.name))
                 )
             body.append(
                 "<tr><td class=hr>{}</td><td class=mono>{}</td>"
                 "<td class=n>{:,.0f} g</td></tr>".format(
-                    item.name, arguable, item.grams,
+                    escape(item.name), arguable, item.grams,
                 )
             )
     body.append(
@@ -2058,7 +2058,7 @@ def build_html(
 
         if grid:
             payload = _retune_payload(fuel, grid, gear)
-            retune = json.dumps(payload, separators=(",", ":"))
+            retune = _script_json(json.dumps(payload, separators=(",", ":")))
             parts.append(_retune_card(fuel, grid, gear))
 
         parts.append(_card(
@@ -2091,7 +2091,7 @@ def build_html(
 
         flagged = fuel.flagged_legs
         salts = " and ".join(
-            "the " + p.name for p in fuel.products if p.is_electrolyte)
+            "the " + escape(p.name) for p in fuel.products if p.is_electrolyte)
         parts.append(_card(
             "fig-sodium", "Sodium, solved within a band",
             "The band is generic guidance, {:.0f} to {:.0f} mg per hour, "
@@ -2301,7 +2301,7 @@ def build_html(
 
     entries = [
         '"{}":{{"light":{},"dark":{}}}'.format(
-            div_id, light.to_json(), night.to_json()
+            div_id, _script_json(light.to_json()), _script_json(night.to_json())
         )
         for div_id, (light, night) in figures.items()
     ]
@@ -2317,6 +2317,16 @@ def build_html(
         .replace("{{RETUNE}}", retune)
         .replace("{{JS}}", _JS)
     )
+
+
+def _script_json(text: str) -> str:
+    """JSON made safe to sit inside a `<script>` element.
+
+    Names in it come from course files and CSVs, so a `</script>` or `<!--`
+    in one must not end or derail the element. `\\u003c` reads as `<` to
+    JSON and JavaScript alike, and `<` only ever occurs inside JSON strings.
+    """
+    return text.replace("<", "\\u003c")
 
 
 def write_html(path: str | Path, html: str) -> Path:
