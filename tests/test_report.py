@@ -479,22 +479,33 @@ HOSTILE = '<i id=pwn>"&</script>'
 def hostile_html(alpine_route, alpine_plan, alpine_climbs, alpine_fields,
                  alpine_dark, alpine_stations, alpine_products, alpine_gear):
     """The full report with the hostile name on every station, every product
-    and one optional pack item, so the gear checkbox carries it too."""
+    and one optional pack item, so the gear checkbox carries it too. Every
+    station also carries it as a capability, since an unknown token in a
+    waypoint comment is kept as written, and leg 1 has a nudge, whose words
+    name the product."""
     from legwork_ultra.aidstations import FOOD, derive_legs
     from legwork_ultra.cli import NO_HANDOVER
     from legwork_ultra.gear import GearItem, GearList
     from legwork_ultra.grid import solve_grid
-    from legwork_ultra.nutrition import FuelTargets, build_fuel_plan
+    from legwork_ultra.nutrition import FuelTargets, LegOverride, build_fuel_plan
 
-    stations = [replace(st, name=st.name + HOSTILE) for st in alpine_stations]
+    stations = [replace(st, name=st.name + HOSTILE,
+                        capabilities=st.capabilities | {HOSTILE})
+                for st in alpine_stations]
     products = [replace(p, name=p.name + HOSTILE) for p in alpine_products]
     gear = GearList(alpine_gear.items + (GearItem(HOSTILE, 100.0, "pack", False),))
     legs = derive_legs(alpine_route, stations, FOOD, plan=alpine_plan,
                        dark=alpine_dark)
     carry = derive_legs(alpine_route, stations, NO_HANDOVER, plan=alpine_plan,
                         dark=alpine_dark)
-    fuel = build_fuel_plan(legs, products, carry_legs=carry, dark=alpine_dark)
-    grid = solve_grid(legs, products, FuelTargets(), dark=alpine_dark)
+    bar = next(k for k, p in enumerate(products) if p.category == "bar")
+    nudges = tuple(1 if k == bar else 0 for k in range(len(products)))
+    overrides = {legs[0].index: LegOverride(nudges=nudges)}
+    fuel = build_fuel_plan(legs, products, carry_legs=carry, dark=alpine_dark,
+                           overrides=overrides)
+    assert fuel.legs[0].nudge_words
+    grid = solve_grid(legs, products, FuelTargets(), dark=alpine_dark,
+                      overrides=overrides)
     return build_html(alpine_route, alpine_plan, alpine_climbs, alpine_fields,
                       alpine_dark, stations=stations, fuel=fuel, gear=gear,
                       grid=grid)

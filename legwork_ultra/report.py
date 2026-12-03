@@ -303,7 +303,7 @@ def _station_table_html(stations: list[Station]) -> str:
     """Every waypoint the course file carries, in the order you meet them."""
     body = []
     for st in stations:
-        caps = ", ".join(sorted(c for c in st.capabilities if c != GATE))
+        caps = escape(", ".join(sorted(c for c in st.capabilities if c != GATE)))
         body.append(
             "<tr><td class=mono>{:.1f}</td><td>{}</td>"
             "<td class=n>{:,.0f} m</td><td>{}</td><td>{}</td>"
@@ -409,7 +409,7 @@ def _leg_marks(lf: LegFuel) -> str:
     if lf.override.pinned:
         words.append("set by hand")
     if lf.nudge_words:
-        words.append(lf.nudge_words)
+        words.append(escape(lf.nudge_words))
     return "; ".join(words)
 
 
