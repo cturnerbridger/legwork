@@ -24,7 +24,7 @@ Given a GPX track, a start time, and a target finish duration, `legwork` builds:
 Requires Python 3.11+.
 
 ```bash
-pip install legwork-ultra
+pip install git+https://github.com/cturnerbridger/legwork
 ```
 
 Or from a local clone:
