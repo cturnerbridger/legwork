@@ -1,0 +1,21 @@
+item,grams,carried,mandatory
+Race vest,340,pack,yes
+Waterproof jacket,280,pack,yes
+Waterproof overtrousers,180,pack,yes
+Thermal top,190,pack,yes
+Warm hat,42,pack,yes
+Gloves,38,pack,yes
+Head torch,95,pack,yes
+Spare batteries,48,pack,yes
+Survival blanket,55,pack,yes
+Whistle,8,pack,yes
+Mobile phone,190,pack,yes
+Soft flasks (pair),90,pack,yes
+Power bank,180,pack,no
+First-aid kit,64,pack,no
+Trail shoes,580,worn,yes
+Running shorts,110,worn,yes
+Technical tee,120,worn,yes
+Socks,52,worn,yes
+GPS watch,52,worn,no
+Trekking poles,480,hand,no

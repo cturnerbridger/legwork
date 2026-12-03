@@ -1,0 +1,18 @@
+# Generated outputs
+*-pacing.html
+*-mobile.html
+*-packing.csv
+race-plan.html
+race-plan-mobile.html
+race-plan-packing.csv
+checkpoint.csv
+
+# Python / build
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
