@@ -11,7 +11,9 @@ would write them.
 Nothing about the report changes. The server announces itself by putting one
 line of script in the page's `<head>` as it sends it; the file on disk never
 contains it and never fetches anything, so it still opens offline from a phone.
-Bound to 127.0.0.1 only: this is a local tool, not a website.
+Bound to 127.0.0.1 only: this is a local tool, not a website. It also answers
+only requests addressed to 127.0.0.1 or localhost on its own port, and
+refuses a browser request sent from any other site's page.
 
 Race-agnostic: every build argument is passed through to `cli.main`.
 """
@@ -142,7 +144,26 @@ def handler(builder: Builder):
                 body = body.replace(b"<head>", b"<head>" + MARKER.encode(), 1)
             self._send(200, body, kind, name)
 
+        def _from_here(self) -> bool:
+            """Whether the request names this server and, when a browser says
+            which page sent it, comes from this server's own page.
+
+            Binding to 127.0.0.1 keeps out other machines, not other sites:
+            any page open in the browser can post here, and a name re-pointed
+            at 127.0.0.1 can read the reply. A request with no Origin is not
+            a browser's cross-site one, so it passes on the Host alone.
+            """
+            port = self.server.server_address[1]
+            here = {"127.0.0.1:{}".format(port), "localhost:{}".format(port)}
+            if (self.headers.get("Host") or "").lower() not in here:
+                return False
+            origin = self.headers.get("Origin")
+            return origin is None or origin.lower() in {"http://" + h for h in here}
+
         def do_GET(self):  # noqa: N802 -- the stdlib's spelling
+            if not self._from_here():
+                self._send(403, b"not from this machine", "text/plain")
+                return
             route = self.path.split("?", 1)[0]
             if route in ("/", "/report"):
                 self._file(builder.out, "text/html; charset=utf-8", inject=True)
@@ -155,6 +176,10 @@ def handler(builder: Builder):
                 self._send(404, b"not found", "text/plain")
 
         def do_POST(self):  # noqa: N802
+            if not self._from_here():
+                self._send(403, b'{"ok":false,"error":"not from this machine"}',
+                           "application/json")
+                return
             if self.path != "/apply":
                 self._send(404, b"not found", "text/plain")
                 return

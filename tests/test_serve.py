@@ -102,9 +102,9 @@ def server(builder):
     httpd.server_close()
 
 
-def request(port, method, path, body=None):
+def request(port, method, path, body=None, headers=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    c.request(method, path, body=body)
+    c.request(method, path, body=body, headers=headers or {})
     r = c.getresponse()
     data = r.read()
     c.close()
@@ -153,6 +153,47 @@ class TestTheServer:
     def test_anything_else_is_not_found(self, server):
         assert request(server, "GET", "/etc/passwd")[0] == 404
         assert request(server, "POST", "/", b"x")[0] == 404
+
+
+class TestOnlyThisMachine:
+    """Binding to 127.0.0.1 is not enough on its own. Any page open in the
+    browser can post to localhost without a preflight, and a site whose name
+    is re-pointed at 127.0.0.1 can read what comes back."""
+
+    CHECKPOINT = b"key,value\nstation_carbs_g,20\n"
+
+    @pytest.mark.parametrize("origin", ["https://evil.example", "null"])
+    def test_a_post_from_another_site_is_refused_without_a_build(
+            self, server, builder, fake, origin):
+        before = len(fake.calls)
+        status, _, _ = request(server, "POST", "/apply", self.CHECKPOINT,
+                               {"Origin": origin})
+        assert status == 403
+        assert len(fake.calls) == before
+        assert not builder.checkpoint.exists()
+
+    @pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
+    def test_the_pages_own_post_is_accepted(self, server, host):
+        status, _, _ = request(server, "POST", "/apply", self.CHECKPOINT,
+                               {"Origin": "http://{}:{}".format(host, server)})
+        assert status == 200
+
+    @pytest.mark.parametrize("method,path,body", [
+        ("GET", "/", None), ("GET", "/mobile", None),
+        ("POST", "/apply", CHECKPOINT)])
+    def test_a_foreign_host_name_is_refused(self, server, fake, method,
+                                            path, body):
+        before = len(fake.calls)
+        status, _, data = request(server, method, path, body,
+                                  {"Host": "evil.example:{}".format(server)})
+        assert status == 403
+        assert b"cards" not in data
+        assert len(fake.calls) == before
+
+    def test_localhost_by_name_is_served(self, server):
+        status, _, _ = request(server, "GET", "/",
+                               headers={"Host": "localhost:{}".format(server)})
+        assert status == 200
 
 
 class _Stop(Exception):
