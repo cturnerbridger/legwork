@@ -282,6 +282,21 @@ def has(html: str, needle: str) -> bool:
     return needle in html
 
 
+#: Every `{{NAME}}` the page template carries, read from the template itself.
+PLACEHOLDERS = tuple(sorted(set(re.findall(r"\{\{[A-Z]+\}\}", report._SHELL))))
+
+
+def unfilled(html: str) -> list[str]:
+    """The placeholders still in the page, by name.
+
+    Not any `{{`: the plotly.js that plotly 7.2 bundles (4.1.1) carries `{{`
+    in its own minified code, so a bare `{{` failed there with every
+    placeholder filled.
+    """
+    assert PLACEHOLDERS, "the page template has no placeholders to check"
+    return [p for p in PLACEHOLDERS if has(html, p)]
+
+
 @pytest.fixture(scope="module")
 def html(alpine_route, alpine_plan, alpine_climbs, alpine_fields, alpine_dark):
     """The whole report. Built once: it embeds 4.5 MB of plotly.js."""
@@ -290,7 +305,7 @@ def html(alpine_route, alpine_plan, alpine_climbs, alpine_fields, alpine_dark):
 
 class TestBuildHtml:
     def test_every_placeholder_is_filled(self, html):
-        assert not has(html, "{{")
+        assert not unfilled(html)
 
     def test_it_is_a_complete_document(self, html):
         assert html.startswith("<!DOCTYPE html>")
@@ -417,7 +432,7 @@ class TestStationsAndFuelAreOptional:
     def test_the_full_report_is_still_one_complete_document(self, full_html):
         assert full_html.startswith("<!DOCTYPE html>")
         assert full_html.rstrip().endswith("</html>")
-        assert not has(full_html, "{{")
+        assert not unfilled(full_html)
 
     def test_the_new_figures_ship_in_both_palettes_like_the_rest(
         self, full_html

@@ -6,6 +6,7 @@ carry the numbers they claim to. Layout still gets looked at by eye.
 """
 from __future__ import annotations
 
+import base64
 import dataclasses
 from dataclasses import replace
 import datetime as dt
@@ -22,6 +23,23 @@ from legwork_ultra.thermal import STANDARD_LAPSE_C_PER_KM
 
 def _rgb(hexstr: str) -> tuple[int, int, int]:
     return tuple(int(hexstr[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _decoded(values) -> np.ndarray:
+    """A serialised array as floats, whichever way plotly wrote it.
+
+    Up to plotly 5 it is a list with null for a missing value; from plotly 6
+    it is a packed typed array, `{"dtype": "f8", "bdata": <base64>}`, where a
+    missing value stays NaN. plotly.js reads both, and draws either as a gap.
+    """
+    if isinstance(values, dict):
+        raw = base64.b64decode(values["bdata"])
+        return np.frombuffer(raw, dtype=values["dtype"]).astype(float)
+    return np.array([np.nan if v is None else v for v in values], dtype=float)
+
+
+def _refuse(constant: str):
+    raise ValueError("bare {} in the figure's JSON".format(constant))
 
 
 def _is_grey(hexstr: str, tolerance: int = 6) -> bool:
@@ -302,14 +320,20 @@ class TestFeelsLike:
     def test_where_the_forecast_does_not_reach_the_line_breaks(
         self, alpine_plan, alpine_forecast, palette
     ):
-        """NaN serialises as null, which Plotly draws as a gap."""
+        """A missing hour reaches the page as a gap, never as a number.
+
+        It used to assert a null in the y list, which held only up to plotly 5:
+        from 6 the list is a packed array and the gap is a NaN inside it. So
+        the array is decoded either way, and the JSON is parsed strictly,
+        because a bare NaN token is not JSON at all.
+        """
         late = dataclasses.replace(alpine_forecast, rows=tuple(
             r for r in alpine_forecast.rows
             if r.time >= dt.datetime(2026, 9, 25, 15)))
         w = course_weather(alpine_plan, late, STANDARD_LAPSE_C_PER_KM)
         text = charts.feels_like(alpine_plan, w, palette).to_json()
-        assert "NaN" not in text
-        assert None in json.loads(text)["data"][0]["y"]
+        y = json.loads(text, parse_constant=_refuse)["data"][0]["y"]
+        assert np.isnan(_decoded(y)).any()
 
 
 class TestRouteMap:
