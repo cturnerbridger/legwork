@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .aidstations import CREW, FOOD, derive_legs, load_stations, load_stations_csv
@@ -39,6 +40,24 @@ DEFAULT_CROSSCHECK = "open_meteo_forecast.json"
 #: and hands back one leg over the whole course. Carrying everything from the
 #: start is the default; --drop-bags restores CREW as the handover capability.
 NO_HANDOVER = "No handover"
+
+
+def _read(path: Path, load, *args):
+    """`load(path, *args)` for a file the runner supplied.
+
+    A file the loader refuses ends the run with one line, never a traceback.
+    The loaders' own messages already name the file and line; the two failures
+    that cannot -- text that is not UTF-8, and a GPX that is not XML -- are
+    named here, because Python's messages for them give only an offset.
+    """
+    try:
+        return load(path, *args)
+    except UnicodeDecodeError:
+        raise SystemExit("{}: not UTF-8 text; save it as UTF-8".format(path))
+    except ET.ParseError as err:
+        raise SystemExit("{}: not a readable GPX file ({})".format(path, err))
+    except ValueError as err:
+        raise SystemExit(str(err))
 
 
 def find_gpx(directory: Path) -> Path:
@@ -94,16 +113,10 @@ def find_race(named: Path | None, directory: Path) -> RaceConfig | None:
     if named is not None:
         if not named.exists():
             raise SystemExit("no race config at {}".format(named))
-        try:
-            return load_race_config(named)
-        except ValueError as err:
-            raise SystemExit(str(err))
+        return _read(named, load_race_config)
     default = directory / DEFAULT_RACE
     if default.exists():
-        try:
-            return load_race_config(default)
-        except ValueError as err:
-            raise SystemExit(str(err))
+        return _read(default, load_race_config)
     return None
 
 
@@ -327,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         else (race_cfg.advertised_ascent_m if race_cfg else None)
     )
 
-    route = Route.from_gpx(gpx)
+    route = _read(gpx, Route.from_gpx)
     title = (
         args.title if args.title is not None
         else (race_cfg.name if race_cfg and race_cfg.name else (route.name or gpx.stem))
@@ -337,7 +350,10 @@ def main(argv: list[str] | None = None) -> int:
                       fatigue=fatigue)
     climbs = find_climbs(route)
     editions = race_cfg.editions if race_cfg else ()
-    fields = load_all_fields(args.results_dir, editions=editions)
+    try:
+        fields = load_all_fields(args.results_dir, editions=editions)
+    except ValueError as err:
+        raise SystemExit(str(err))
 
     lat, lon = float(route.lat[0]), float(route.lon[0])
     dark = darkness_intervals(start, plan.finish_time, lat, lon, tz)
@@ -347,12 +363,9 @@ def main(argv: list[str] | None = None) -> int:
         cwd, DEFAULT_STATIONS, "stations table",
     )
     if stations_path is not None:
-        try:
-            stations = load_stations_csv(stations_path, route, plan)
-        except ValueError as err:
-            raise SystemExit(str(err))
+        stations = _read(stations_path, load_stations_csv, route, plan)
     else:
-        stations = load_stations(gpx, route, plan)
+        stations = _read(gpx, load_stations, route, plan)
 
     food_legs = derive_legs(route, stations, FOOD, plan=plan, dark=dark)
     handover = CREW if args.drop_bags else NO_HANDOVER
@@ -362,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.checkpoint is not None:
         if not args.checkpoint.exists():
             raise SystemExit("no checkpoint at {}".format(args.checkpoint))
-        cp = load_checkpoint(args.checkpoint)
+        cp = _read(args.checkpoint, load_checkpoint)
     dials = resolve_dials(args, cp)
 
     gear = None
@@ -371,9 +384,12 @@ def main(argv: list[str] | None = None) -> int:
         cwd, DEFAULT_GEAR, "gear list",
     )
     if gear_path is not None:
-        gear = load_gear(gear_path)
+        gear = _read(gear_path, load_gear)
         if cp is not None and cp.exclude_gear:
-            gear = gear.excluding(cp.exclude_gear)
+            try:
+                gear = gear.excluding(cp.exclude_gear)
+            except ValueError as err:
+                raise SystemExit("{}: exclude_gear: {}".format(args.checkpoint, err))
 
     fuel = None
     grid = None
@@ -382,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
         cwd, DEFAULT_NUTRITION, "product table",
     )
     if nutrition is not None:
-        products = load_products(nutrition)
+        products = _read(nutrition, load_products)
         targets = FuelTargets(
             carbs_per_hour=args.carbs_per_hour,
             caffeine_cap_mg=args.caffeine_cap,
@@ -391,8 +407,11 @@ def main(argv: list[str] | None = None) -> int:
             sodium_band=(args.sodium_band[0], args.sodium_band[1]),
             **dials,
         )
-        overrides = (leg_overrides(cp, food_legs, products)
-                     if cp is not None else {})
+        try:
+            overrides = (leg_overrides(cp, food_legs, products)
+                         if cp is not None else {})
+        except ValueError as err:
+            raise SystemExit(str(err))
         fuel = build_fuel_plan(food_legs, products, targets,
                                carry_legs=carry_legs, dark=dark,
                                overrides=overrides)
@@ -405,14 +424,11 @@ def main(argv: list[str] | None = None) -> int:
         cwd, DEFAULT_WEATHER, "weather forecast",
     )
     if weather_path is not None:
-        try:
-            if weather_path.suffix.casefold() == ".json":
-                forecast = load_open_meteo_forecast(weather_path, tz)
-            else:
-                forecast = load_forecast(weather_path, plan.start_time.year,
-                                         plan.start_time.month)
-        except ValueError as err:
-            raise SystemExit(str(err))
+        if weather_path.suffix.casefold() == ".json":
+            forecast = _read(weather_path, load_open_meteo_forecast, tz)
+        else:
+            forecast = _read(weather_path, load_forecast, plan.start_time.year,
+                             plan.start_time.month)
         weather = course_weather(plan, forecast, lapse_rate,
                                  forecast_ele=forecast_ele)
 
@@ -427,10 +443,7 @@ def main(argv: list[str] | None = None) -> int:
                              "--weather".format(check_path))
         check_path = None
     if check_path is not None:
-        try:
-            models = load_models(check_path, tz)
-        except ValueError as err:
-            raise SystemExit(str(err))
+        models = _read(check_path, load_models, tz)
         check = cross_check(weather.forecast, models, plan.start_time,
                             plan.finish_time, lat=lat, lon=lon,
                             tz_hours=tz, lapse_c_per_km=lapse_rate,

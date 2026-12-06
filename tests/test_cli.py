@@ -580,7 +580,7 @@ class TestCheckpointEndToEnd:
         monkeypatch.chdir(tmp_path)
         cp = tmp_path / "cp.csv"
         cp.write_text("exclude_gear,Polls\n", encoding="utf-8")
-        with pytest.raises(ValueError, match="Polls"):
+        with pytest.raises(SystemExit, match="Polls"):
             main(["--gpx", str(run_dir / "course.gpx"),
                   "--start", RACE_START, "--tz", "2",
                   "--results-dir", str(run_dir),
@@ -649,13 +649,81 @@ class TestCheckpointEndToEnd:
         monkeypatch.chdir(tmp_path)
         cp = tmp_path / "cp.csv"
         cp.write_text("drink_mix_per_leg.12,1\n", encoding="utf-8")
-        with pytest.raises(ValueError, match="leg 12, which does not exist"):
+        with pytest.raises(SystemExit, match="leg 12, which does not exist"):
             main(["--gpx", str(run_dir / "course.gpx"),
                   "--start", RACE_START, "--tz", "2",
                   "--results-dir", str(run_dir),
                   "--nutrition", str(products_csv_path),
                   "--checkpoint", str(cp),
                   "--out", str(run_dir / "badleg.html")])
+
+
+class TestABadFileStopsWithOneLine:
+    """A file the runner supplied that the run cannot read ends the run with
+    one line naming the file, never a traceback. The runner can fix a file;
+    a stack trace only tells them which of our functions was unhappy."""
+
+    @pytest.fixture(autouse=True)
+    def _elsewhere(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+
+    @staticmethod
+    def stop(run_dir, tmp_path, *extra, gpx=None) -> str:
+        with pytest.raises(SystemExit) as stopped:
+            main(["--gpx", str(gpx or run_dir / "course.gpx"),
+                  "--start", RACE_START, "--tz", "2",
+                  "--results-dir", str(run_dir),
+                  "--out", str(tmp_path / "bad.html"), *extra])
+        return str(stopped.value.code)
+
+    def test_a_gpx_that_is_not_xml(self, run_dir, tmp_path):
+        bad = tmp_path / "broken.gpx"
+        bad.write_text("<gpx><trk><trkseg><trkpt lat=", encoding="utf-8")
+        said = self.stop(run_dir, tmp_path, gpx=bad)
+        assert "broken.gpx" in said and "GPX" in said
+
+    def test_a_gpx_with_no_track(self, run_dir, tmp_path):
+        bad = tmp_path / "empty.gpx"
+        bad.write_text('<gpx xmlns="http://www.topografix.com/GPX/1/1"></gpx>',
+                       encoding="utf-8")
+        assert "empty.gpx" in self.stop(run_dir, tmp_path, gpx=bad)
+
+    def test_a_gear_list_saved_in_a_windows_code_page(self, run_dir, tmp_path):
+        bad = tmp_path / "kit.csv"
+        bad.write_bytes("item,grams,carried,mandatory\n"
+                        "Café mug,100,pack,no\n".encode("cp1252"))
+        said = self.stop(run_dir, tmp_path, "--gear", str(bad))
+        assert "kit.csv" in said and "UTF-8" in said
+
+    def test_a_stations_table_saved_in_a_windows_code_page(self, run_dir, tmp_path):
+        bad = tmp_path / "stops.csv"
+        bad.write_bytes("name,km\nRefuge Café,12\n".encode("cp1252"))
+        said = self.stop(run_dir, tmp_path, "--stations", str(bad))
+        assert "stops.csv" in said and "UTF-8" in said
+
+    def test_a_product_table_it_cannot_read(self, run_dir, tmp_path):
+        bad = tmp_path / "shelf.csv"
+        bad.write_text("name,unit_g,kcal,carbs_g,sodium_mg,caffeine_mg,category\n"
+                       "Gel,-40,90,23,16,0,gel\n", encoding="utf-8")
+        assert "shelf.csv" in self.stop(run_dir, tmp_path, "--nutrition", str(bad))
+
+    def test_a_checkpoint_it_cannot_read(self, run_dir, tmp_path):
+        bad = tmp_path / "dials.csv"
+        bad.write_text("setting,value\nno_such_dial,3\n", encoding="utf-8")
+        assert "dials.csv" in self.stop(run_dir, tmp_path, "--checkpoint", str(bad))
+
+    def test_a_results_file_with_no_finish_time_column(self, run_dir, tmp_path):
+        """The loader's own complaint is a KeyError that names the columns it
+        wanted but not the file, so the file is put in front of it."""
+        (tmp_path / "field_2024.csv").write_text("Pos,Runner\n1,A\n",
+                                                 encoding="utf-8")
+        race = tmp_path / "race.toml"
+        race.write_text('[[editions]]\nyear = 2024\nfile = "field_2024.csv"\n'
+                        'course_km = 100.0\nfull_course = true\n',
+                        encoding="utf-8")
+        said = self.stop(run_dir, tmp_path, "--race", str(race))
+        assert "field_2024.csv" in said
+        assert not said.startswith("'"), "a KeyError's quotes leaked through"
 
 
 class TestTheSodiumBandIsTheRunnersNumber:

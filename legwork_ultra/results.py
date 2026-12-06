@@ -214,7 +214,12 @@ def load_all_fields(
         raw_path = Path(edition.filename)
         path = raw_path if raw_path.is_absolute() else (directory / raw_path)
         if path.exists():
-            fields[edition.year] = load_field(path, edition)
+            try:
+                fields[edition.year] = load_field(path, edition)
+            except (ValueError, KeyError) as err:
+                # Neither pandas nor a missing column names the file.
+                reason = err.args[0] if err.args else err
+                raise ValueError("{}: {}".format(path, reason)) from err
     return fields
 
 
