@@ -16,11 +16,11 @@ from legwork_ultra.weather import Forecast, WeatherForecast
 
 #: Synthetic high alpine pass where the fixtures sit; in late September noon
 #: is light and 02:00 is dark.
-LAT, LON, TZ = 46.2578, 10.5812, 2.0
+LAT, LON, TZ = 46.2000, 7.5000, 2.0
 
 
 def _models_file(tmp_path: Path, hourly: dict, offset_s: int = 7200,
-                 ele: float = 1881.0, units: dict | None = None) -> Path:
+                 ele: float = 1900.0, units: dict | None = None) -> Path:
     """An Open-Meteo response with just the fields the loader reads."""
     if units is None:
         units = {k: "°C" for k in hourly if k != "time"}
@@ -34,7 +34,7 @@ def _models_file(tmp_path: Path, hourly: dict, offset_s: int = 7200,
     return p
 
 
-def _three(tmp_path: Path, hour: str, a, b, c, ele: float = 1881.0) -> Path:
+def _three(tmp_path: Path, hour: str, a, b, c, ele: float = 1900.0) -> Path:
     """Three models reading `a`, `b` and `c` at one hour on 25 September."""
     return _models_file(tmp_path, {
         "time": ["2026-09-25T" + hour],
@@ -53,7 +53,7 @@ def _row(when: dt.datetime, temp: float) -> WeatherForecast:
 def _paste(hour: int, temp: float, day: int = 25, **where) -> Forecast:
     """A one-reading paste at `hour` on the given September day, made at
     the synthetic alpine pass unless `where` says otherwise."""
-    where = {"lat": LAT, "lon": LON, "ele_m": 1881.0, **where}
+    where = {"lat": LAT, "lon": LON, "ele_m": 1900.0, **where}
     return Forecast(rows=(_row(dt.datetime(2026, 9, day, hour), temp),),
                     **where)
 
@@ -355,16 +355,16 @@ class TestCrossCheck:
 
 class TestModelsUrl:
     def test_it_asks_for_the_point_the_height_and_the_days(self):
-        assert models_url(46.2578, 10.5812, 1881.0, dt.date(2026, 9, 25),
+        assert models_url(46.2000, 7.5000, 1900.0, dt.date(2026, 9, 25),
                           dt.date(2026, 9, 26)) == (
-            "https://api.open-meteo.com/v1/forecast?latitude=46.2578"
-            "&longitude=10.5812&elevation=1881&hourly=temperature_2m"
+            "https://api.open-meteo.com/v1/forecast?latitude=46.2000"
+            "&longitude=7.5000&elevation=1900&hourly=temperature_2m"
             "&models=gfs_seamless,icon_seamless,ecmwf_ifs025&timezone=auto"
             "&start_date=2026-09-25&end_date=2026-09-26")
 
     def test_an_unknown_height_is_left_to_open_meteo(self):
         """Without one it reads its own terrain model at the point."""
-        url = models_url(46.2578, 10.5812, None, dt.date(2026, 9, 25),
+        url = models_url(46.2000, 7.5000, None, dt.date(2026, 9, 25),
                          dt.date(2026, 9, 26))
         assert "elevation" not in url
 
@@ -388,7 +388,7 @@ class TestModelsUrlFor:
         models have to include the day before."""
         paste = Forecast(rows=(_row(dt.datetime(2026, 9, 24, 23), 5.0),
                                _row(dt.datetime(2026, 9, 25, 2), 4.0)),
-                         lat=LAT, lon=LON, ele_m=1881.0)
+                         lat=LAT, lon=LON, ele_m=1900.0)
         url = models_url_for(paste, dt.datetime(2026, 9, 25, 0, 30),
                              dt.datetime(2026, 9, 25, 1, 30), lat=LAT, lon=LON)
         assert "start_date=2026-09-24&end_date=2026-09-25" in url

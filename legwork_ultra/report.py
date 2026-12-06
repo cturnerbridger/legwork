@@ -1265,14 +1265,14 @@ var start='light';
 try{
   if(window.matchMedia&&
      window.matchMedia('(prefers-color-scheme: dark)').matches){start='dark';}
-  var saved=localStorage.getItem('aut-mode');
+  var saved=localStorage.getItem('legwork-mode');
   if(saved==='dark'||saved==='light'){start=saved;}
 }catch(e){}
 paint(start);
 document.getElementById('mode').addEventListener('click',function(){
   var now=document.documentElement.getAttribute('data-theme');
   var next=now==='dark'?'light':'dark';
-  try{localStorage.setItem('aut-mode',next);}catch(e){}
+  try{localStorage.setItem('legwork-mode',next);}catch(e){}
   paint(next);
 });
 """

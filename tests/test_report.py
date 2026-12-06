@@ -307,6 +307,12 @@ class TestBuildHtml:
     def test_every_placeholder_is_filled(self, html):
         assert not unfilled(html)
 
+    def test_the_theme_choice_is_kept_under_legworks_own_name(self, html):
+        """The key was 'aut-mode', a leftover from the race this began as."""
+        assert has(html, "localStorage.getItem('legwork-mode')")
+        assert has(html, "localStorage.setItem('legwork-mode',next)")
+        assert not has(html, "aut-mode")
+
     def test_it_is_a_complete_document(self, html):
         assert html.startswith("<!DOCTYPE html>")
         assert html.rstrip().endswith("</html>")
