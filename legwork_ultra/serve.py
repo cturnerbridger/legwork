@@ -183,12 +183,22 @@ def handler(builder: Builder):
             if self.path != "/apply":
                 self._send(404, b"not found", "text/plain")
                 return
-            length = int(self.headers.get("Content-Length") or 0)
+            # A bad length or body must get a reply: an exception here drops
+            # the connection and the page sees nothing at all.
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
             if length <= 0 or length > MAX_BODY:
                 self._send(400, b'{"ok":false,"error":"empty or oversized"}',
                            "application/json")
                 return
-            text = self.rfile.read(length).decode("utf-8")
+            try:
+                text = self.rfile.read(length).decode("utf-8")
+            except UnicodeDecodeError:
+                self._send(400, b'{"ok":false,"error":"the checkpoint is not '
+                                b'UTF-8 text"}', "application/json")
+                return
             try:
                 summary = builder.apply(text)
             except ValueError as err:

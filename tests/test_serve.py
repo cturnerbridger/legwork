@@ -150,6 +150,29 @@ class TestTheServer:
         assert status == 400
         assert len(fake.calls) == before
 
+    def test_a_length_that_is_not_a_number_is_refused_without_a_build(
+            self, server, builder, fake):
+        """It used to raise in the handler, which drops the connection with
+        no reply at all. No body is sent, so the 400 has to come back before
+        anything is read."""
+        before = len(fake.calls)
+        status, kind, body = request(server, "POST", "/apply", None,
+                                     {"Content-Length": "abc"})
+        assert status == 400 and kind == "application/json"
+        assert json.loads(body)["ok"] is False
+        assert len(fake.calls) == before
+        assert not builder.checkpoint.exists()
+
+    def test_a_body_that_is_not_utf8_is_refused_without_a_build(
+            self, server, builder, fake):
+        before = len(fake.calls)
+        status, _, body = request(server, "POST", "/apply",
+                                  b"\xff\xfekey,value\n")
+        assert status == 400
+        assert "UTF-8" in json.loads(body)["error"]
+        assert len(fake.calls) == before
+        assert not builder.checkpoint.exists()
+
     def test_anything_else_is_not_found(self, server):
         assert request(server, "GET", "/etc/passwd")[0] == 404
         assert request(server, "POST", "/", b"x")[0] == 404
