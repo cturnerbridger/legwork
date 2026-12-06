@@ -1598,7 +1598,8 @@ class TestAHandSetLeg:
     words: colour follows the entity, and a leg set by hand is the same leg."""
 
     @pytest.fixture(scope="class")
-    def credited(self, alpine_legs, alpine_carry_legs, alpine_products, alpine_dark):
+    @classmethod
+    def credited(cls, alpine_legs, alpine_carry_legs, alpine_products, alpine_dark):
         from legwork_ultra.nutrition import LegOverride, build_fuel_plan
 
         return build_fuel_plan(
@@ -1606,7 +1607,8 @@ class TestAHandSetLeg:
             dark=alpine_dark, overrides={3: LegOverride(station_carbs_g=80.0)})
 
     @pytest.fixture(scope="class")
-    def nudged(self, alpine_legs, alpine_carry_legs, alpine_products, alpine_dark):
+    @classmethod
+    def nudged(cls, alpine_legs, alpine_carry_legs, alpine_products, alpine_dark):
         from legwork_ultra.nutrition import LegOverride, build_fuel_plan
 
         gel = tuple(-1 if p.name == "Energy Gel" else 0
