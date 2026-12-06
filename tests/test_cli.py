@@ -1156,3 +1156,20 @@ class TestMobileCLI:
         printed = capsys.readouterr().out
         assert "Mobile cue cards:" in printed
         assert "sum-mobile.html" in printed
+
+
+class TestTheSampleRace:
+    def test_it_builds_as_shipped(self, tmp_path, monkeypatch, capsys):
+        """The README sends people to examples/sample-race to run `legwork`
+        there. It first shipped without a course, so that run failed; copied
+        as it is, the folder has to build every output, forecast included."""
+        sample = tmp_path / "sample-race"
+        shutil.copytree(PROJECT_ROOT / "examples" / "sample-race", sample)
+        monkeypatch.chdir(sample)
+        assert main([]) == 0
+        for name in ("sample-race-plan.html", "sample-race-plan-mobile.html",
+                     "sample-race-plan-packing.csv"):
+            assert (sample / name).exists(), name
+        printed = capsys.readouterr().out
+        assert "Sample Pass 1,900 m" in printed
+        assert "Stations   7 waypoints" in printed

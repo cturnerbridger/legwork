@@ -1,12 +1,13 @@
 name = "Sample Mountain 100"
 gpx = "course.gpx"
-start = "2026-09-25T08:00"
+start = "2027-09-24T08:00"
 hours = 22.0
 tz = 2.0
 fatigue = 27.0
 out = "sample-race-plan.html"
 advertised_km = 100.0
-advertised_ascent_m = 5500.0
+advertised_ascent_m = 6500.0
 stations = "stations.csv"
 nutrition = "nutrition.csv"
 gear = "gear.csv"
+weather = "windguru_forecast.md"

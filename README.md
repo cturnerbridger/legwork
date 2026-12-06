@@ -38,14 +38,21 @@ pip install -e ".[dev]"
 Minimal run with only a GPX file:
 
 ```bash
-legwork --gpx course.gpx --hours 22 --start "2026-09-25T08:00" --tz 2
+legwork --gpx course.gpx --hours 22 --start "2027-09-24T08:00" --tz 2
 ```
 
 > **Note:** Always pass `--tz` (UTC offset in hours) for your race's local timezone so sunrise, sunset, and darkness hours are accurate. It defaults to `0` (UTC).
 
-With a `race.toml` in your working directory (see `examples/sample-race/`), simply run:
+With a `race.toml` in your working directory, simply run:
 
 ```bash
+legwork
+```
+
+`examples/sample-race/` is a complete setup that runs as shipped, on a synthetic course with a sample forecast:
+
+```bash
+cd examples/sample-race
 legwork
 ```
 
@@ -66,7 +73,7 @@ Auto-discovered in the working directory or passed via `--race path/to/race.toml
 ```toml
 name = "High Ridge 100"
 gpx = "course.gpx"
-start = "2026-09-25T08:00"
+start = "2027-09-24T08:00"
 hours = 22.0
 tz = 2.0
 fatigue = 27.0
@@ -137,7 +144,31 @@ Trekking poles,480,hand,no
 
 ### 5. Weather & Model Cross-Check (Offline)
 
-Pass either a saved **Open-Meteo hourly JSON** file (`--weather forecast.json`) or a **Windguru markdown export** (`--weather windguru_forecast.md` with optional `**Updated:**`, `**Location:** Name, lat, lon, 1850 m`, and `**Source:**` header lines).
+Pass either a saved **Open-Meteo hourly JSON** file (`--weather forecast.json`) or a **Windguru forecast table pasted as markdown** (`--weather windguru_forecast.md`).
+
+A Windguru file is a markdown table with one row per reading. Columns are read **by position**; the header row's wording is not checked:
+
+| # | Column | Example |
+|---|---|---|
+| 1 | Day number, on the first row of each day (other rows leave it blank) | `**Fr 24.**` |
+| 2 | Hour, in **local race time**: the same clock as `--start` | `09h` |
+| 3 | Wind speed, knots | `6` |
+| 4 | Gusts, knots | `11` |
+| 5 | Direction the wind blows towards | `**NE**` |
+| 6 | Direction the wind blows from | `SW` |
+| 7 | Temperature at the forecast point, °C | `7` |
+| 8 | Freezing level: `3.2k`, `1800`, or `–` for none | `3.2k` |
+| 9 | Cloud cover %, high / mid / low, `–` for a layer with none (optional) | `12 / – / –` |
+
+The month and year come from `--start`; when the day number goes down, the month rolls over. Three optional lines above the table describe the forecast:
+
+```markdown
+**Updated:** 22.9. 06:00 UTC
+**Location:** Sample Pass, 46.2000, 7.5000, 1900 m
+**Source:** https://www.windguru.cz/<spot id>
+```
+
+The height in `**Location:**` is what carries temperatures up and down the course at the lapse rate (`--lapse-rate`, default 6.5 °C per km). `--forecast-ele` sets or overrides it; with neither, the forecast is shown not adjusted for elevation, and the report says so. `examples/sample-race/windguru_forecast.md` is a complete example.
 
 When using Windguru markdown, `legwork` prints an Open-Meteo multi-model URL (`gfs_seamless`, `icon_seamless`, `ecmwf_ifs025`). Save that JSON response locally and pass `--crosscheck models.json` to flag hours where the forecast disagrees with independent weather models beyond empirical tolerances (`7.1 °C` daylight, `9.6 °C` after dark).
 

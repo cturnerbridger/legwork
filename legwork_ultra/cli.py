@@ -1,6 +1,6 @@
 """Command line entry point.
 
-    legwork --gpx course.gpx --hours 22 --start "2026-09-25T08:00"
+    legwork --gpx course.gpx --hours 22 --start "2027-09-24T08:00"
 """
 from __future__ import annotations
 
